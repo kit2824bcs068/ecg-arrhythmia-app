@@ -1,16 +1,53 @@
-# React + Vite
+# ECG Arrhythmia Detection App
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+An end-to-end app that classifies single heartbeats into 5 types using a 1D CNN in PyTorch, served by FastAPI, with predictions stored in PostgreSQL and a React front end.
 
-Currently, two official plugins are available:
+> Educational project. Not a medical diagnostic tool.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Architecture
+React (Recharts) -> FastAPI -> PyTorch model -> PostgreSQL (prediction history)
 
-## React Compiler
+## Dataset
+MIT-BIH Arrhythmia Database (heartbeat segments, via Kaggle, PhysioNet source). 5 classes: Normal, Supraventricular, Ventricular, Fusion, Unclassifiable. The data is not included in this repo.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Results (held-out test set, 21,892 beats)
+The data is heavily imbalanced (about 83% Normal), so accuracy is misleading. Macro F1 and per-class recall are reported instead.
 
-## Expanding the Oxlint configuration
+| Model | Accuracy | Macro F1 |
+|---|---|---|
+| Logistic regression (baseline) | 0.676 | 0.481 |
+| 1D CNN (class-weighted loss) | 0.856 | 0.652 |
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Ventricular recall is 0.958. Fusion and Supraventricular precision are still low (0.135 and 0.382), so many alerts are false alarms.
+
+## Limitations
+- The demo uses sample beats taken from the training data, so it is not a clinical validation.
+- No separate validation split was used for tuning.
+
+## Run Locally
+1. Create a PostgreSQL database `ecg_db` and a `predictions` table (id, predicted_class, confidence, probabilities JSONB, signal JSONB, created_at).
+2. In `backend/`, create `.env` with `DATABASE_URL=postgresql://user:password@localhost:5432/ecg_db`
+3. Install and start the API:
+
+```
+python -m venv venv
+venv\Scripts\activate
+pip install torch fastapi uvicorn numpy "psycopg[binary]" python-dotenv
+cd backend
+uvicorn main:app --reload
+```
+
+4. Start the front end:
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+## API
+| Method | Route | Description |
+|---|---|---|
+| GET | /health | Health check |
+| POST | /predict | Body: 187 signal values. Returns class and probabilities |
+| GET | /history | Recent predictions |
